@@ -67,11 +67,11 @@ const firebaseConfig = {
 };
 const TITLES={log:'更新日志',units:'单位',memoria:'记忆'};
 const RARITY=['普通','稀有','史诗','传说','神话','秘密'];
-// [key, 标签, 类型, 选项或条件]
+const STATS=[['damage','攻击力'],['hp','生命值'],['def','防御力'],['speed','速度'],['critDmg','暴击伤害'],['critRate','暴击率']];
+// [key, 标签, 类型, 选项]
 const FIELDS={
  units:[['name','名称'],['image','图片（例如 images/a.png）'],['rarity','稀有度','select',RARITY],['color','单位名字颜色（可选，例如 #ff66aa）'],
-  ['unitType','单位类型','select',['战斗','农场']],['elements','元素（用逗号分隔）'],['groups','分组（用逗号分隔）'],
-  ['damage','伤害','text','战斗'],['speed','速度','text','战斗'],['income','每波收入','text','农场'],
+  ['elements','元素（用逗号分隔）'],['groups','分组（用逗号分隔）'],...STATS,
   ['obtain','获取方式'],['desc','描述','area'],['passives','被动（可新增多个）','list'],['skills','技能 / 能力','list'],['memories','记忆','multi']],
  memoria:[['name','名称'],['image','图片'],['rarity','稀有度','select',RARITY],['desc','效果说明','area']],
  log:[['name','标题'],['date','日期','date'],['desc','内容（每行一条）','area']]
@@ -92,12 +92,13 @@ function render(){
   const [p,id]=route(), q=$('search').value.trim().toLowerCase(), x=db_[p].find(i=>i.id===id);
   const tools=i=>admin?`<div class="bar"><button class="btn" data-act="edit" data-id="${esc(i.id)}">编辑</button><button class="btn" data-act="copy" data-id="${esc(i.id)}">复制</button><button class="btn danger" data-act="del" data-id="${esc(i.id)}">删除</button></div>`:'';
   if(x&&p!=='log'){
-    const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&x[k]&&(t!=='text'||!o||o===x.unitType));
+    const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&x[k]&&!STATS.some(s=>s[0]===k));
+    const stats=p==='units'?'<h3>角色属性</h3>'+STATS.map(([k,l])=>`<div class="row"><span>${l}</span><b>${esc(x[k]||'—')}</b></div>`).join(''):'';
     const lists=['passives','skills'].map(k=>(x[k]||[]).length?`<h3>${k==='passives'?'被动':'技能'}</h3>`+x[k].map(s=>`<div class="card log"><b>${esc(s.name)}</b><p class="pre">${esc(s.desc)}</p></div>`).join(''):'').join('');
     const mem=db_.memoria.filter(m=>(x.memories||[]).includes(m.id));
     const used=p==='memoria'?db_.units.filter(u=>(u.memories||[]).includes(x.id)):[];
     $('main').innerHTML=`<a href="#${p}">← 返回</a><h2 style="color:${esc(x.color)}">${esc(x.name)}</h2>${tools(x)}
-      <div class="detail"><div class="card">${pic(x)}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}</div>
+      <div class="detail"><div class="card">${pic(x)}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}${stats}</div>
       <div><p class="pre">${esc(x.desc)}</p>${lists}${mem.length?'<h3>记忆</h3><div class="grid">'+mem.map(m=>card('memoria',m)).join('')+'</div>':''}${used.length?'<h3>使用单位</h3><div class="grid">'+used.map(u=>card('units',u)).join('')+'</div>':''}</div></div>`;
     return;
   }
@@ -110,7 +111,6 @@ function render(){
 function renderEdit(){
   const p=draft.page;
   $('main').innerHTML=`<h2>编辑${TITLES[p]}</h2>`+FIELDS[p].map(([k,l,t='text',o])=>{
-    if(t==='text'&&o&&o!==(draft.unitType||'战斗')) return '';
     const v=draft[k]; let f;
     if(t==='select') f=`<select data-k="${k}">${o.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
     else if(t==='area') f=`<textarea data-k="${k}" rows="4">${esc(v)}</textarea>`;
@@ -131,14 +131,14 @@ async function write(p,id,data){
 
 $('main').addEventListener('input',e=>{
   const t=e.target,d=t.dataset; if(!draft)return;
-  if(d.k){draft[d.k]=t.value; if(d.k==='unitType')renderEdit();}
+  if(d.k){draft[d.k]=t.value;}
   if(d.list)draft[d.list][d.i][d.f]=t.value;
   if(d.multi){const s=new Set(draft[d.multi]||[]); t.checked?s.add(t.value):s.delete(t.value); draft[d.multi]=[...s];}
 });
 $('main').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]'); if(!b)return;
   const {act,id,key,i}=b.dataset, p=draft?draft.page:route()[0], x=db_[p].find(n=>n.id===id);
-  if(act==='new')draft={page:p,id:uid(),rarity:RARITY[0],unitType:'战斗'};
+  if(act==='new')draft={page:p,id:uid(),rarity:RARITY[0]};
   if(act==='edit')draft={...structuredClone(x),page:p};
   if(act==='copy')await write(p,...(n=>[n.id,n])({...structuredClone(x),id:uid(),name:x.name+' (复制)'}));
   if(act==='del'&&confirm('确定删除「'+x.name+'」？')){await write(p,id,null);location.hash=p;}
