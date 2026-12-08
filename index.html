@@ -39,6 +39,13 @@ a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
 .detail{display:grid;grid-template-columns:260px 1fr;gap:18px;align-items:start}
 .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:13px}
 @media (max-width:700px){.detail{grid-template-columns:1fr}}
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(8,9,24,.65);backdrop-filter:blur(4px);z-index:10}
+.overlay.open{display:flex}
+.login{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--border);border-top:4px solid var(--accent);border-radius:16px;padding:26px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.login h3{margin:0 0 18px;color:var(--accent);text-align:center;font-size:20px}
+.login .bar{justify-content:flex-end;margin-bottom:0}
+.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:var(--panel);font-weight:700;padding:8px 22px}
+.error{color:#e0566a;min-height:18px;font-size:12px}
 </style>
 </head>
 <body>
@@ -50,6 +57,16 @@ a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
     <button class="btn" id="auth"></button>
   </aside>
   <main id="main"></main>
+</div>
+<div class="overlay" id="login">
+  <form class="login" id="loginForm">
+    <h3>管理员登录</h3>
+    <div class="field"><div class="label">邮箱</div><input id="email" type="email" autocomplete="username" required></div>
+    <div class="field"><div class="label">密码</div><input id="password" type="password" autocomplete="current-password" required>
+      <label class="chip"><input type="checkbox" id="showPw"> 显示密码</label></div>
+    <div class="error" id="loginError"></div>
+    <div class="bar"><button type="button" class="btn" id="loginCancel">取消</button><button class="btn primary" id="loginBtn">登录</button></div>
+  </form>
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -153,11 +170,22 @@ $('main').addEventListener('click',async e=>{
 });
 $('search').oninput=()=>{if(!draft){if(route()[1])location.hash=route()[0];render()}};
 window.onhashchange=()=>{draft=null;render()};
+const closeLogin=()=>{$('login').classList.remove('open');$('loginForm').reset();$('password').type='password';$('loginError').textContent=''};
 $('auth').onclick=()=>{
   if(!fs)return;
   if(admin)return firebase.auth().signOut();
-  const email=prompt('邮箱'), pw=email&&prompt('密码（输入时看得见）');
-  if(pw)firebase.auth().signInWithEmailAndPassword(email,pw).catch(()=>alert('登录失败'));
+  $('login').classList.add('open'); $('email').focus();
+};
+$('loginCancel').onclick=closeLogin;
+$('login').onclick=e=>{if(e.target===$('login'))closeLogin()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLogin()});
+$('showPw').onchange=e=>$('password').type=e.target.checked?'text':'password';
+$('loginForm').onsubmit=async e=>{
+  e.preventDefault();
+  $('loginBtn').disabled=true; $('loginError').textContent='';
+  try{await firebase.auth().signInWithEmailAndPassword($('email').value.trim(),$('password').value);closeLogin();}
+  catch(err){$('loginError').textContent='登录失败：'+err.code;}
+  $('loginBtn').disabled=false;
 };
 if(firebaseConfig.apiKey){
   firebase.initializeApp(firebaseConfig); fs=firebase.firestore();
