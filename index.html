@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游戏 Wiki</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f5fc;--panel:#fff;--card:#fff;--hover:#eceefb;--border:#dcdff2;--accent:#6d3fe0;--accent2:#0b7f9c;--text:#191a33;--dim:#5d607f}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c0e1d;--panel:#121530;--card:#191d3d;--hover:#232852;--border:#2d3363;--accent:#a98bff;--accent2:#4fe0f0;--text:#eef0ff;--dim:#9da3cf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans SC',sans-serif}
+h1,h2,h3{font-family:'Noto Serif SC',serif}
+.app{display:flex;min-height:100vh}
+.sidebar{width:260px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);padding:18px 12px}
+.title{font-size:20px;margin:0;color:var(--accent)}
+.sub{font-size:11px;color:var(--dim);letter-spacing:.1em;margin-bottom:14px}
+input{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px;outline:none}
+input:focus{border-color:var(--accent2)}
+nav a{display:block;padding:10px 12px;margin-top:4px;border-radius:8px;color:var(--dim);text-decoration:none}
+nav a:hover{background:var(--hover);color:var(--text)}
+nav a.active{background:var(--hover);color:var(--accent);font-weight:700;box-shadow:inset 3px 0 0 var(--accent2)}
+main{flex:1;padding:28px;max-width:1000px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.grid .card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.pic{aspect-ratio:1;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));margin-bottom:10px}
+img.pic{width:100%;object-fit:cover}
+.tag{font-size:12px;color:var(--accent2);font-weight:700}
+.log{margin-bottom:14px;border-left:3px solid var(--accent)}
+p,li{color:var(--dim);font-size:14px}
+@media (max-width:700px){.app{display:block}.sidebar{width:100%;border-right:0}nav{display:flex}main{padding:18px}}
+textarea,select{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px;font-family:inherit}
+a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
+.btn{background:var(--card);border:1px solid var(--border);color:var(--text);padding:7px 14px;border-radius:6px;cursor:pointer}
+.gold{border-color:var(--accent);color:var(--accent)}.danger{color:#e0566a}
+.bar{display:flex;gap:8px;margin:12px 0}.field{margin-bottom:18px}.label{font-size:12px;color:var(--dim);font-weight:700;margin-bottom:6px}
+.chip{display:inline-block;margin:0 12px 8px 0}.chip input{width:auto}.pre{white-space:pre-wrap}
+.detail{display:grid;grid-template-columns:260px 1fr;gap:18px;align-items:start}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:13px}
+@media (max-width:700px){.detail{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <h1 class="title">新游戏 Wiki</h1><div class="sub">游戏百科</div>
+    <input id="search" placeholder="搜索页面...">
+    <nav><a href="#log">更新日志</a><a href="#units">单位</a><a href="#memoria">记忆</a></nav>
+    <button class="btn" id="auth"></button>
+  </aside>
+  <main id="main"></main>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// 贴上新 Firebase 项目的 config；留空 = 试用模式（只存在自己的浏览器）
+const firebaseConfig = {
+  apiKey: "AIzaSyA6UPqdEpRxPURXj87Eu68QeYGowLVa9oA",
+  authDomain: "project-8141750173064422707.firebaseapp.com",
+  projectId: "project-8141750173064422707",
+  storageBucket: "project-8141750173064422707.firebasestorage.app",
+  messagingSenderId: "697319797743",
+  appId: "1:697319797743:web:d925e368cbb9a76b603c1a",
+  measurementId: "G-0CF7HKS4TB"
+};
+const TITLES={log:'更新日志',units:'单位',memoria:'记忆'};
+const RARITY=['普通','稀有','史诗','传说','神话','秘密'];
+// [key, 标签, 类型, 选项或条件]
+const FIELDS={
+ units:[['name','名称'],['image','图片（例如 images/a.png）'],['rarity','稀有度','select',RARITY],['color','单位名字颜色（可选，例如 #ff66aa）'],
+  ['unitType','单位类型','select',['战斗','农场']],['elements','元素（用逗号分隔）'],['groups','分组（用逗号分隔）'],['cost','放置费用'],['limit','放置上限'],
+  ['damage','伤害','text','战斗'],['range','范围','text','战斗'],['cooldown','攻击间隔','text','战斗'],['income','每波收入','text','农场'],
+  ['obtain','获取方式'],['desc','描述','area'],['passives','被动（可新增多个）','list'],['skills','技能 / 能力','list'],['memories','记忆','multi']],
+ memoria:[['name','名称'],['image','图片'],['rarity','稀有度','select',RARITY],['desc','效果说明','area']],
+ log:[['name','标题'],['date','日期','date'],['desc','内容（每行一条）','area']]
+};
+const db_={units:[],memoria:[],log:[]};
+let draft=null, admin=false, fs=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const route=()=>{const [p,id]=location.hash.slice(1).split('-');return [TITLES[p]?p:'log',id]};
+const pic=x=>x.image?`<img class="pic" src="${esc(x.image)}" alt="">`:'<div class="pic"></div>';
+const card=(p,x)=>`<a class="card" href="#${p}-${esc(x.id)}">${pic(x)}<span class="tag">${esc(x.rarity)}</span><h3 style="color:${esc(x.color)}">${esc(x.name)}</h3></a>`;
+
+function render(){
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+route()[0]));
+  $('auth').textContent=!fs?'试用模式':admin?'退出登录':'管理员登录';
+  if(draft) return renderEdit();
+  const [p,id]=route(), q=$('search').value.trim().toLowerCase(), x=db_[p].find(i=>i.id===id);
+  const tools=i=>admin?`<div class="bar"><button class="btn" data-act="edit" data-id="${esc(i.id)}">编辑</button><button class="btn" data-act="copy" data-id="${esc(i.id)}">复制</button><button class="btn danger" data-act="del" data-id="${esc(i.id)}">删除</button></div>`:'';
+  if(x&&p!=='log'){
+    const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&x[k]&&(t!=='text'||!o||o===x.unitType));
+    const lists=['passives','skills'].map(k=>(x[k]||[]).length?`<h3>${k==='passives'?'被动':'技能'}</h3>`+x[k].map(s=>`<div class="card log"><b>${esc(s.name)}</b><p class="pre">${esc(s.desc)}</p></div>`).join(''):'').join('');
+    const mem=db_.memoria.filter(m=>(x.memories||[]).includes(m.id));
+    const used=p==='memoria'?db_.units.filter(u=>(u.memories||[]).includes(x.id)):[];
+    $('main').innerHTML=`<a href="#${p}">← 返回</a><h2 style="color:${esc(x.color)}">${esc(x.name)}</h2>${tools(x)}
+      <div class="detail"><div class="card">${pic(x)}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}</div>
+      <div><p class="pre">${esc(x.desc)}</p>${lists}${mem.length?'<h3>记忆</h3><div class="grid">'+mem.map(m=>card('memoria',m)).join('')+'</div>':''}${used.length?'<h3>使用单位</h3><div class="grid">'+used.map(u=>card('units',u)).join('')+'</div>':''}</div></div>`;
+    return;
+  }
+  let list=db_[p].filter(i=>JSON.stringify(i).toLowerCase().includes(q));
+  if(p==='log') list.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const body=p==='log'?list.map(i=>`<div class="card log"><span class="tag">${esc(i.date)}</span><h3>${esc(i.name)}</h3><p class="pre">${esc(i.desc)}</p>${tools(i)}</div>`).join(''):`<div class="grid">${list.map(i=>card(p,i)).join('')}</div>`;
+  $('main').innerHTML=`<h2>${TITLES[p]}</h2>${admin?'<div class="bar"><button class="btn gold" data-act="new">+ 新增</button></div>':''}${list.length?body:'<p>还没有内容</p>'}`;
+}
+
+function renderEdit(){
+  const p=draft.page;
+  $('main').innerHTML=`<h2>编辑${TITLES[p]}</h2>`+FIELDS[p].map(([k,l,t='text',o])=>{
+    if(t==='text'&&o&&o!==(draft.unitType||'战斗')) return '';
+    const v=draft[k]; let f;
+    if(t==='select') f=`<select data-k="${k}">${o.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
+    else if(t==='area') f=`<textarea data-k="${k}" rows="4">${esc(v)}</textarea>`;
+    else if(t==='list') f=(v||[]).map((s,i)=>`<div class="card log"><input data-list="${k}" data-i="${i}" data-f="name" placeholder="名称" value="${esc(s.name)}"><textarea data-list="${k}" data-i="${i}" data-f="desc" placeholder="说明">${esc(s.desc)}</textarea><button class="btn danger" data-act="rm" data-key="${k}" data-i="${i}">移除</button></div>`).join('')+`<button class="btn" data-act="add" data-key="${k}">+ 新增</button>`;
+    else if(t==='multi') f=db_.memoria.map(m=>`<label class="chip"><input type="checkbox" data-multi="${k}" value="${esc(m.id)}" ${(v||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p>先到「记忆」页面新增</p>';
+    else f=`<input type="${t}" data-k="${k}" value="${esc(v)}">`;
+    return `<div class="field"><div class="label">${l}</div>${f}</div>`;
+  }).join('')+'<div class="bar"><button class="btn" data-act="cancel">取消</button><button class="btn gold" data-act="save">保存</button></div>';
+}
+
+async function write(p,id,data){
+  try{
+    if(fs){const r=fs.collection(p).doc(id); await (data?r.set(data):r.delete());}
+    else{db_[p]=db_[p].filter(i=>i.id!==id); if(data)db_[p].push(data); localStorage.setItem('newwiki',JSON.stringify(db_));}
+    return true;
+  }catch(e){alert('保存失败：'+e.message);return false}
+}
+
+$('main').addEventListener('input',e=>{
+  const t=e.target,d=t.dataset; if(!draft)return;
+  if(d.k){draft[d.k]=t.value; if(d.k==='unitType')renderEdit();}
+  if(d.list)draft[d.list][d.i][d.f]=t.value;
+  if(d.multi){const s=new Set(draft[d.multi]||[]); t.checked?s.add(t.value):s.delete(t.value); draft[d.multi]=[...s];}
+});
+$('main').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]'); if(!b)return;
+  const {act,id,key,i}=b.dataset, p=draft?draft.page:route()[0], x=db_[p].find(n=>n.id===id);
+  if(act==='new')draft={page:p,id:uid(),rarity:RARITY[0],unitType:'战斗'};
+  if(act==='edit')draft={...structuredClone(x),page:p};
+  if(act==='copy')await write(p,...(n=>[n.id,n])({...structuredClone(x),id:uid(),name:x.name+' (复制)'}));
+  if(act==='del'&&confirm('确定删除「'+x.name+'」？')){await write(p,id,null);location.hash=p;}
+  if(act==='add')(draft[key]=draft[key]||[]).push({name:'',desc:''});
+  if(act==='rm')draft[key].splice(i,1);
+  if(act==='cancel')draft=null;
+  if(act==='save'){
+    if(!draft.name?.trim())return alert('请填名称');
+    const {page,...data}=draft; if(await write(page,data.id,data))draft=null;
+  }
+  render();
+});
+$('search').oninput=()=>{if(!draft){if(route()[1])location.hash=route()[0];render()}};
+window.onhashchange=()=>{draft=null;render()};
+$('auth').onclick=()=>{
+  if(!fs)return;
+  if(admin)return firebase.auth().signOut();
+  const email=prompt('邮箱'), pw=email&&prompt('密码（输入时看得见）');
+  if(pw)firebase.auth().signInWithEmailAndPassword(email,pw).catch(()=>alert('登录失败'));
+};
+if(firebaseConfig.apiKey){
+  firebase.initializeApp(firebaseConfig); fs=firebase.firestore();
+  firebase.auth().onAuthStateChanged(u=>{admin=!!u;if(!admin)draft=null;render()});
+  Object.keys(db_).forEach(p=>fs.collection(p).onSnapshot(s=>{db_[p]=s.docs.map(d=>d.data());if(!draft)render()}));
+}else{
+  admin=true;
+  try{Object.assign(db_,JSON.parse(localStorage.getItem('newwiki'))||{})}catch(e){}
+}
+render();
+</script>
+</body>
+</html>
