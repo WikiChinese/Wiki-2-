@@ -60,7 +60,7 @@ a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
 </div>
 <div class="overlay" id="login">
   <form class="login" id="loginForm">
-    <h3>管理员登录</h3>
+    <h3>登录</h3>
     <div class="field"><div class="label">邮箱</div><input id="email" type="email" autocomplete="username" required></div>
     <div class="field"><div class="label">密码</div><input id="password" type="password" autocomplete="current-password" required>
       <label class="chip"><input type="checkbox" id="showPw"> 显示密码</label></div>
@@ -94,7 +94,7 @@ const FIELDS={
  log:[['name','标题'],['date','日期','date'],['desc','内容（每行一条）','area']]
 };
 const db_={units:[],memoria:[],log:[]};
-let draft=null, admin=false, fs=null;
+let draft=null, admin=false, fs=null, user=null, denied=false, stops=[];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -104,7 +104,8 @@ const card=(p,x)=>`<a class="card" href="#${p}-${esc(x.id)}">${pic(x)}<span clas
 
 function render(){
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+route()[0]));
-  $('auth').textContent=!fs?'试用模式':admin?'退出登录':'管理员登录';
+  $('auth').textContent=!fs?'试用模式':user?'退出登录':'登录';
+  if(fs&&(!user||denied)){$('main').innerHTML=`<h2>私人网站</h2><p>${denied?'这个账号没有查看权限':'内容尚未公开，请先登录'}</p>`;return;}
   if(draft) return renderEdit();
   const [p,id]=route(), q=$('search').value.trim().toLowerCase(), x=db_[p].find(i=>i.id===id);
   const tools=i=>admin?`<div class="bar"><button class="btn" data-act="edit" data-id="${esc(i.id)}">编辑</button><button class="btn" data-act="copy" data-id="${esc(i.id)}">复制</button><button class="btn danger" data-act="del" data-id="${esc(i.id)}">删除</button></div>`:'';
@@ -173,7 +174,7 @@ window.onhashchange=()=>{draft=null;render()};
 const closeLogin=()=>{$('login').classList.remove('open');$('loginForm').reset();$('password').type='password';$('loginError').textContent=''};
 $('auth').onclick=()=>{
   if(!fs)return;
-  if(admin)return firebase.auth().signOut();
+  if(user)return firebase.auth().signOut();
   $('login').classList.add('open'); $('email').focus();
 };
 $('loginCancel').onclick=closeLogin;
@@ -189,8 +190,18 @@ $('loginForm').onsubmit=async e=>{
 };
 if(firebaseConfig.apiKey){
   firebase.initializeApp(firebaseConfig); fs=firebase.firestore();
-  firebase.auth().onAuthStateChanged(u=>{admin=!!u;if(!admin)draft=null;render()});
-  Object.keys(db_).forEach(p=>fs.collection(p).onSnapshot(s=>{db_[p]=s.docs.map(d=>d.data());if(!draft)render()}));
+  firebase.auth().onAuthStateChanged(async u=>{
+    stops.forEach(f=>f()); stops=[]; Object.keys(db_).forEach(p=>db_[p]=[]);
+    user=u; admin=false; denied=false; draft=null; render();
+    if(!u)return;
+    // 只有管理员读得到 admin/check
+    try{await fs.collection('admin').doc('check').get();admin=true;}catch(e){}
+    if(user!==u)return;
+    stops=Object.keys(db_).map(p=>fs.collection(p).onSnapshot(
+      s=>{db_[p]=s.docs.map(d=>d.data());if(!draft)render()},
+      ()=>{denied=true;render()}));
+    render();
+  });
 }else{
   admin=true;
   try{Object.assign(db_,JSON.parse(localStorage.getItem('newwiki'))||{})}catch(e){}
