@@ -53,7 +53,7 @@ a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
   <aside class="sidebar">
     <h1 class="title">新游戏 Wiki</h1><div class="sub">游戏百科</div>
     <input id="search" placeholder="搜索页面...">
-    <nav><a href="#log">更新日志</a><a href="#units">单位</a><a href="#memoria">记忆</a></nav>
+    <nav><a href="#log">更新日志</a><a href="#units">单位</a><a href="#memoria">记忆</a><a href="#types">元素与命途</a></nav>
     <button class="btn" id="auth"></button>
   </aside>
   <main id="main"></main>
@@ -82,18 +82,19 @@ const firebaseConfig = {
   appId: "1:697319797743:web:d925e368cbb9a76b603c1a",
   measurementId: "G-0CF7HKS4TB"
 };
-const TITLES={log:'更新日志',units:'单位',memoria:'记忆'};
+const TITLES={log:'更新日志',units:'单位',memoria:'记忆',types:'元素与命途'};
 const RARITY=['普通','稀有','史诗','传说','神话','秘密'];
-const STATS=[['damage','攻击力'],['hp','生命值'],['def','防御力'],['speed','速度'],['critDmg','暴击伤害'],['critRate','暴击率']];
+const STATS=[['damage','攻击力'],['hp','生命值'],['def','防御力'],['speed','速度'],['critDmg','暴击伤害'],['critRate','暴击率'],['heal','治疗量加成'],['effRes','效果抵抗'],['effHit','效果命中']];
 // [key, 标签, 类型, 选项]
 const FIELDS={
  units:[['name','名称'],['image','图片（例如 images/a.png）'],['rarity','稀有度','select',RARITY],['color','单位名字颜色（可选，例如 #ff66aa）'],
-  ['elements','元素（用逗号分隔）'],['groups','分组（用逗号分隔）'],...STATS,
+  ['elements','元素','tags'],['paths','命途','tags'],...STATS,
   ['obtain','获取方式'],['desc','描述','area'],['passives','被动（可新增多个）','list'],['skills','技能 / 能力','list'],['memories','记忆','multi']],
  memoria:[['name','名称'],['image','图片'],['rarity','稀有度','select',RARITY],['desc','效果说明','area']],
+ types:[['name','名称'],['image','图标图片（可选，例如 images/fire.png）']],
  log:[['name','标题'],['date','日期','date'],['desc','内容（每行一条）','area']]
 };
-const db_={units:[],memoria:[],log:[]};
+const db_={units:[],memoria:[],log:[],types:[]};
 let draft=null, admin=false, fs=null, user=null, denied=false, stops=[];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -109,14 +110,20 @@ function render(){
   if(draft) return renderEdit();
   const [p,id]=route(), q=$('search').value.trim().toLowerCase(), x=db_[p].find(i=>i.id===id);
   const tools=i=>admin?`<div class="bar"><button class="btn" data-act="edit" data-id="${esc(i.id)}">编辑</button><button class="btn" data-act="copy" data-id="${esc(i.id)}">复制</button><button class="btn danger" data-act="del" data-id="${esc(i.id)}">删除</button></div>`:'';
+  if(p==='types'){
+    const sec=kind=>`<h3>${kind}</h3>${admin?`<div class="bar"><button class="btn gold" data-act="new" data-kind="${kind}">+ 新增${kind}</button></div>`:''}<div class="grid">${db_.types.filter(t=>t.kind===kind).map(t=>`<div class="card">${t.image?`<img class="pic" src="${esc(t.image)}" alt="">`:''}<h3>${esc(t.name)}</h3>${tools(t)}</div>`).join('')||'<p>还没有内容</p>'}</div>`;
+    $('main').innerHTML=`<h2>元素与命途</h2>${sec('元素')}${sec('命途')}`;
+    return;
+  }
   if(x&&p!=='log'){
-    const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&x[k]&&!STATS.some(s=>s[0]===k));
+    const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&t!=='tags'&&x[k]&&!STATS.some(s=>s[0]===k));
     const stats=p==='units'?'<h3>角色属性</h3>'+STATS.map(([k,l])=>`<div class="row"><span>${l}</span><b>${esc(x[k]||'—')}</b></div>`).join(''):'';
     const lists=['passives','skills'].map(k=>(x[k]||[]).length?`<h3>${k==='passives'?'被动':'技能'}</h3>`+x[k].map(s=>`<div class="card log"><b>${esc(s.name)}</b><p class="pre">${esc(s.desc)}</p></div>`).join(''):'').join('');
+    const tagRows=p==='units'?[['elements','元素'],['paths','命途']].map(([k,l])=>{const n=db_.types.filter(t=>(Array.isArray(x[k])?x[k]:[]).includes(t.id)).map(t=>t.name);return n.length?`<div class="row"><span>${l}</span><b>${esc(n.join('、'))}</b></div>`:''}).join(''):'';
     const mem=db_.memoria.filter(m=>(x.memories||[]).includes(m.id));
     const used=p==='memoria'?db_.units.filter(u=>(u.memories||[]).includes(x.id)):[];
     $('main').innerHTML=`<a href="#${p}">← 返回</a><h2 style="color:${esc(x.color)}">${esc(x.name)}</h2>${tools(x)}
-      <div class="detail"><div class="card">${pic(x)}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}${stats}</div>
+      <div class="detail"><div class="card">${pic(x)}${tagRows}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}${stats}</div>
       <div><p class="pre">${esc(x.desc)}</p>${lists}${mem.length?'<h3>记忆</h3><div class="grid">'+mem.map(m=>card('memoria',m)).join('')+'</div>':''}${used.length?'<h3>使用单位</h3><div class="grid">'+used.map(u=>card('units',u)).join('')+'</div>':''}</div></div>`;
     return;
   }
@@ -133,6 +140,8 @@ function renderEdit(){
     if(t==='select') f=`<select data-k="${k}">${o.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
     else if(t==='area') f=`<textarea data-k="${k}" rows="4">${esc(v)}</textarea>`;
     else if(t==='list') f=(v||[]).map((s,i)=>`<div class="card log"><input data-list="${k}" data-i="${i}" data-f="name" placeholder="名称" value="${esc(s.name)}"><textarea data-list="${k}" data-i="${i}" data-f="desc" placeholder="说明">${esc(s.desc)}</textarea><button class="btn danger" data-act="rm" data-key="${k}" data-i="${i}">移除</button></div>`).join('')+`<button class="btn" data-act="add" data-key="${k}">+ 新增</button>`;
+    else if(t==='tags'){const kind=k==='elements'?'元素':'命途',a=Array.isArray(v)?v:[];
+      f=db_.types.filter(n=>n.kind===kind).map(n=>`<label class="chip"><input type="checkbox" data-multi="${k}" value="${esc(n.id)}" ${a.includes(n.id)?'checked':''}> ${esc(n.name)}</label>`).join('')||'<p>先到「元素与命途」页面新增</p>';}
     else if(t==='multi') f=db_.memoria.map(m=>`<label class="chip"><input type="checkbox" data-multi="${k}" value="${esc(m.id)}" ${(v||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p>先到「记忆」页面新增</p>';
     else f=`<input type="${t}" data-k="${k}" value="${esc(v)}">`;
     return `<div class="field"><div class="label">${l}</div>${f}</div>`;
@@ -155,9 +164,9 @@ $('main').addEventListener('input',e=>{
 });
 $('main').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]'); if(!b)return;
-  const {act,id,key,i}=b.dataset, p=draft?draft.page:route()[0], x=db_[p].find(n=>n.id===id);
-  if(act==='new')draft={page:p,id:uid(),rarity:RARITY[0]};
-  if(act==='edit')draft={...structuredClone(x),page:p};
+  const {act,id,key,i,kind}=b.dataset, p=draft?draft.page:route()[0], x=db_[p].find(n=>n.id===id);
+  if(act==='new')draft={page:p,id:uid(),rarity:RARITY[0],...(kind&&{kind})};
+  if(act==='edit'){draft={...structuredClone(x),page:p};['elements','paths'].forEach(k=>{if(draft[k]&&!Array.isArray(draft[k]))draft[k]=[]});}
   if(act==='copy')await write(p,...(n=>[n.id,n])({...structuredClone(x),id:uid(),name:x.name+' (复制)'}));
   if(act==='del'&&confirm('确定删除「'+x.name+'」？')){await write(p,id,null);location.hash=p;}
   if(act==='add')(draft[key]=draft[key]||[]).push({name:'',desc:''});
