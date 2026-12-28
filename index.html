@@ -46,6 +46,7 @@ a{color:var(--accent2)}a.card{text-decoration:none;color:var(--text)}
 .login .bar{justify-content:flex-end;margin-bottom:0}
 .primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:var(--panel);font-weight:700;padding:8px 22px}
 .error{color:#e0566a;min-height:18px;font-size:12px}
+.ln{display:flex;gap:8px;min-height:1.4em;color:var(--dim);font-size:14px;line-height:1.6}.ln i{font-style:normal;color:var(--accent2);flex-shrink:0}.hint{font-size:12px;color:var(--dim);margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -97,6 +98,8 @@ const FIELDS={
 };
 const db_={units:[],memoria:[],log:[],types:[]};
 let draft=null, admin=false, fs=null, user=null, denied=false, stops=[];
+const SYM=['●','○','◆','◇'];
+const fmt=t=>String(t??'').split('\n').map(l=>{const m=l.match(/^(-{1,4})(?!-)\s*(\S.*)$/);return m?`<div class="ln" style="padding-left:${(m[1].length-1)*18}px"><i>${SYM[m[1].length-1]}</i><span>${esc(m[2])}</span></div>`:`<div class="ln">${esc(l)||'&nbsp;'}</div>`}).join('');
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -119,18 +122,18 @@ function render(){
   if(x&&p!=='log'){
     const rows=FIELDS[p].filter(([k,,t,o])=>!['name','image','color','desc'].includes(k)&&t!=='list'&&t!=='multi'&&t!=='tags'&&x[k]&&!STATS.some(s=>s[0]===k));
     const stats=p==='units'?'<h3>角色属性</h3>'+STATS.map(([k,l])=>`<div class="row"><span>${l}</span><b>${esc(x[k]||'—')}</b></div>`).join(''):'';
-    const lists=Object.keys(LISTS).map(k=>{const L=LISTS[k],a=x[k]||[];return a.length?`<h3>${L.label}</h3>`+a.map((s,i)=>`<div class="card log"><span class="tag">${L.numbered?L.numbered+' '+(i+1):esc(s.type||'')}</span><br><b>${esc(s.name)}</b><p class="pre">${esc(s.desc)}</p></div>`).join(''):''}).join('');
+    const lists=Object.keys(LISTS).map(k=>{const L=LISTS[k],a=x[k]||[];return a.length?`<h3>${L.label}</h3>`+a.map((s,i)=>`<div class="card log"><span class="tag">${L.numbered?L.numbered+' '+(i+1):esc(s.type||'')}</span><br><b>${esc(s.name)}</b><div class="pre">${fmt(s.desc)}</div></div>`).join(''):''}).join('');
     const tagRows=p==='units'?[['elements','元素'],['paths','命途']].map(([k,l])=>{const n=db_.types.filter(t=>(Array.isArray(x[k])?x[k]:[]).includes(t.id)).map(t=>t.name);return n.length?`<div class="row"><span>${l}</span><b>${esc(n.join('、'))}</b></div>`:''}).join(''):'';
     const mem=db_.memoria.filter(m=>(x.memories||[]).includes(m.id));
     const used=p==='memoria'?db_.units.filter(u=>(u.memories||[]).includes(x.id)):[];
     $('main').innerHTML=`<a href="#${p}">← 返回</a><h2 style="color:${esc(x.color)}">${esc(x.name)}</h2>${tools(x)}
       <div class="detail"><div class="card">${pic(x)}${tagRows}${rows.map(([k,l])=>`<div class="row"><span>${l.split('（')[0]}</span><b>${esc(x[k])}</b></div>`).join('')}${stats}</div>
-      <div><p class="pre">${esc(x.desc)}</p>${lists}${mem.length?'<h3>记忆</h3><div class="grid">'+mem.map(m=>card('memoria',m)).join('')+'</div>':''}${used.length?'<h3>使用单位</h3><div class="grid">'+used.map(u=>card('units',u)).join('')+'</div>':''}</div></div>`;
+      <div><div class="pre">${fmt(x.desc)}</div>${lists}${mem.length?'<h3>记忆</h3><div class="grid">'+mem.map(m=>card('memoria',m)).join('')+'</div>':''}${used.length?'<h3>使用单位</h3><div class="grid">'+used.map(u=>card('units',u)).join('')+'</div>':''}</div></div>`;
     return;
   }
   let list=db_[p].filter(i=>JSON.stringify(i).toLowerCase().includes(q));
   if(p==='log') list.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  const body=p==='log'?list.map(i=>`<div class="card log"><span class="tag">${esc(i.date)}</span><h3>${esc(i.name)}</h3><p class="pre">${esc(i.desc)}</p>${tools(i)}</div>`).join(''):`<div class="grid">${list.map(i=>card(p,i)).join('')}</div>`;
+  const body=p==='log'?list.map(i=>`<div class="card log"><span class="tag">${esc(i.date)}</span><h3>${esc(i.name)}</h3><div class="pre">${fmt(i.desc)}</div>${tools(i)}</div>`).join(''):`<div class="grid">${list.map(i=>card(p,i)).join('')}</div>`;
   $('main').innerHTML=`<h2>${TITLES[p]}</h2>${admin?'<div class="bar"><button class="btn gold" data-act="new">+ 新增</button></div>':''}${list.length?body:'<p>还没有内容</p>'}`;
 }
 
@@ -139,9 +142,9 @@ function renderEdit(){
   $('main').innerHTML=`<h2>编辑${TITLES[p]}</h2>`+FIELDS[p].map(([k,l,t='text',o])=>{
     const v=draft[k]; let f;
     if(t==='select') f=`<select data-k="${k}">${o.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
-    else if(t==='area') f=`<textarea data-k="${k}" rows="4">${esc(v)}</textarea>`;
+    else if(t==='area') f=`<textarea data-k="${k}" rows="4">${esc(v)}</textarea><p class="hint">用 - 、-- 、--- 、---- 开头，会变成 ● ○ ◆ ◇ 的分级符号</p>`;
     else if(t==='list'){const L=LISTS[k],a=v||[];
-      f=a.map((s,i)=>`<div class="card log"><b>${L.numbered?L.numbered+' '+(i+1):''}</b>${L.types?`<select data-list="${k}" data-i="${i}" data-f="type">${L.types.map(n=>`<option ${n===s.type?'selected':''}>${n}</option>`).join('')}</select>`:''}<input data-list="${k}" data-i="${i}" data-f="name" placeholder="名称" value="${esc(s.name)}"><textarea data-list="${k}" data-i="${i}" data-f="desc" placeholder="说明">${esc(s.desc)}</textarea><button class="btn danger" data-act="rm" data-key="${k}" data-i="${i}">移除</button></div>`).join('')+(L.max&&a.length>=L.max?'':`<button class="btn" data-act="add" data-key="${k}">+ 新增</button>`);}
+      f=a.map((s,i)=>`<div class="card log"><b>${L.numbered?L.numbered+' '+(i+1):''}</b>${L.types?`<select data-list="${k}" data-i="${i}" data-f="type">${L.types.map(n=>`<option ${n===s.type?'selected':''}>${n}</option>`).join('')}</select>`:''}<input data-list="${k}" data-i="${i}" data-f="name" placeholder="名称" value="${esc(s.name)}"><textarea data-list="${k}" data-i="${i}" data-f="desc" placeholder="说明（可用 - 、-- 、--- 、---- 分级）">${esc(s.desc)}</textarea><button class="btn danger" data-act="rm" data-key="${k}" data-i="${i}">移除</button></div>`).join('')+(L.max&&a.length>=L.max?'':`<button class="btn" data-act="add" data-key="${k}">+ 新增</button>`);}
     else if(t==='tags'){const kind=k==='elements'?'元素':'命途',a=Array.isArray(v)?v:[];
       f=db_.types.filter(n=>n.kind===kind).map(n=>`<label class="chip"><input type="checkbox" data-multi="${k}" value="${esc(n.id)}" ${a.includes(n.id)?'checked':''}> ${esc(n.name)}</label>`).join('')||'<p>先到「元素与命途」页面新增</p>';}
     else if(t==='multi') f=db_.memoria.map(m=>`<label class="chip"><input type="checkbox" data-multi="${k}" value="${esc(m.id)}" ${(v||[]).includes(m.id)?'checked':''}> ${esc(m.name)}</label>`).join('')||'<p>先到「记忆」页面新增</p>';
